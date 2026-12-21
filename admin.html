@@ -46,7 +46,7 @@
 <script src="assets/config.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/mock.js"></script>
-<script src="assets/app.js?v=20261121a"></script>
+<script src="assets/app.js?v=20261221a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 (function () {
@@ -337,7 +337,7 @@ function downloadXlsx(d, t) {
         else if ((ci === 11 || ci === 12) && (r.absent || r.noOut)) c.font = { name: 'Tahoma', size: 10, color: { argb: 'FFB91C1C' } };
       });
     });
-    [10, 24, 14, 9, 10, 9, 10, 11, 10, 11, 10, 11, 8, 8, 9, 8, 9, 9, 9, 9].forEach(function (w, i) { ws0.getColumn(i + 1).width = w; });
+    [10, 24, 14, 9, 10, 9, 10, 11, 10, 11, 10, 11, 8, 8, 9, 8, 9, 9, 9, 9, 11, 13].forEach(function (w, i) { ws0.getColumn(i + 1).width = w; });
     /* ชีต 2: รายวันทุกคน (รูปแบบ Export AllSum เดิม) */
     var ws = wb.addWorksheet('รายวัน', { views: [{ state: 'frozen', xSplit: 2, ySplit: 2 }] });
     ws.addRow(t.head1); ws.addRow(t.head2);
@@ -366,17 +366,18 @@ function hm2(m) { m = Math.round(m || 0); return m ? Math.floor(m / 60) + ':' + 
 var SUM_COLS = [['code', 'รหัส'], ['name', 'ชื่อ'], ['position', 'ตำแหน่ง'], ['workdays', 'วันทำงาน'], ['present', 'มาทำงาน (วัน)'],
   ['lateDays', 'มาสาย (วัน)'], ['lateMin', 'สายรวม (นาที)'], ['lateHm', 'สายรวม (ชม.:นาที)'], ['earlyDays', 'กลับก่อน (วัน)'], ['earlyMin', 'กลับก่อนรวม (นาที)'],
   ['absent', 'ขาดงาน (วัน)'], ['noOut', 'ลืมเช็คเอาท์ (วัน)'], ['personal', 'ลากิจ (วัน)'], ['sick', 'ลาป่วย (วัน)'], ['vacation', 'ลาพักร้อน (วัน)'], ['other', 'ลาอื่นๆ (วัน)'],
-  ['leaveDays', 'ลารวม (วัน)'], ['hours', 'ชม.ในออฟฟิศ'], ['onTime', 'ตรงเวลา (%)'], ['attend', 'มาทำงาน (%)']];
+  ['leaveDays', 'ลารวม (วัน)'], ['hours', 'ชม.ในออฟฟิศ'], ['onTime', 'ตรงเวลา (%)'], ['attend', 'มาทำงาน (%)'], ['rate', 'Part-time ค่าจ้าง/ชม.'], ['pay', 'Part-time ค่าจ้างรวม (บาท)']];
 function teamSummary(rep) {
   var rows = rep.map(function (r) {
     var t = r.t, L = t.leave || {};
     return { id: r.emp.id, emp: r.emp, t: t, code: r.emp.code, name: r.emp.name, position: r.emp.position || '', workdays: t.workdays, present: t.present,
       lateDays: t.lateDays, lateMin: t.lateMin, lateHm: hm2(t.lateMin), earlyDays: t.earlyDays, earlyMin: t.earlyMin, absent: t.absent, noOut: t.noOut,
       personal: L.personal || 0, sick: L.sick || 0, vacation: L.vacation || 0, other: (L.maternity || 0) + (L.unpaid || 0), leaveDays: t.leaveDays,
-      hours: Math.round(t.hours * 10) / 10, onTime: t.onTimeRate === null ? '' : t.onTimeRate, attend: t.attendRate === null ? '' : t.attendRate };
+      hours: Math.round(t.hours * 10) / 10, rate: t.part ? t.rate : '', pay: t.part ? t.pay : '', onTime: t.onTimeRate === null ? '' : t.onTimeRate, attend: t.attendRate === null ? '' : t.attendRate };
   });
   var T = { code: '', name: 'รวมทั้งทีม (' + rows.length + ' คน)', position: '' }, sum = function (k) { return rows.reduce(function (a, r) { return a + (+r[k] || 0); }, 0); };
   ['workdays', 'present', 'lateDays', 'lateMin', 'earlyDays', 'earlyMin', 'absent', 'noOut', 'personal', 'sick', 'vacation', 'other', 'leaveDays'].forEach(function (k) { T[k] = Math.round(sum(k) * 10) / 10; });
+  T.pay = Math.round(sum('pay') * 100) / 100 || ''; T.rate = '';
   T.lateHm = hm2(T.lateMin); T.hours = Math.round(rep.reduce(function (a, r) { return a + r.t.hours; }, 0) * 10) / 10;
   T.onTime = T.present ? Math.round((T.present - T.lateDays) / T.present * 100) : '';
   var due = rep.reduce(function (a, r) { return a + r.t.workdays - r.t.leaveToDate; }, 0);
@@ -453,9 +454,29 @@ function rangeData(from, to) {
         r.days.forEach(function (x) { if (x.date >= from && x.date <= to) by[r.emp.id].days.push(x); });
       });
     });
-    var rep = order.map(function (id) { var r = by[id]; r.t = rangeT(r.days, last.today); return r; });
+    var rep = order.map(function (id) {
+      var r = by[id]; r.t = rangeT(r.days, last.today);
+      r.t.part = r.emp.empType === 'part'; r.t.rate = r.t.part ? +r.emp.rate || 0 : 0; r.t.pay = r.t.part ? Math.round(r.t.minutes / 60 * r.t.rate * 100) / 100 : 0;
+      return r;
+    });
     return { report: rep, settings: last.settings, today: last.today };
   });
+}
+function money(v) { return (Math.round((+v || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+/** Part-time: ชั่วโมงทำงานจริง × ค่าจ้างรายชั่วโมง = ค่าใช้จ่าย */
+function partHtml(rep) {
+  var P = rep.filter(function (r) { return r.t.part; }); if (!P.length) return '';
+  var tm = 0, tp = 0;
+  var rows = P.map(function (r) {
+    tm += r.t.minutes; tp += r.t.pay;
+    return '<tr><td>' + A.person(r.emp, r.emp.code || '') + '</td><td class="r num">' + r.t.present + '</td><td class="r num"><b>' + hm2(r.t.minutes) + '</b></td>' +
+      '<td class="r num">' + (r.t.rate ? money(r.t.rate) : '<span class="bv">ยังไม่ได้ตั้ง</span>') + '</td><td class="r num"><b>' + money(r.t.pay) + '</b></td>' +
+      '<td class="r num">' + (r.t.noOut ? '<b class="bv">' + r.t.noOut + '</b>' : '<span class="muted">0</span>') + '</td></tr>';
+  }).join('');
+  return '<h3 class="sec-h">Part-time · ชั่วโมงทำงานและค่าใช้จ่าย <small class="muted">ชั่วโมง = เวลาออก − เวลาเข้า ของแต่ละวัน</small></h3>' +
+    '<div class="card tbl-wrap"><table><thead><tr><th>พนักงาน</th><th class="r">มา (วัน)</th><th class="r">ชั่วโมงรวม</th><th class="r">ค่าจ้าง/ชม. (บาท)</th><th class="r">ค่าใช้จ่าย (บาท)</th><th class="r">ลืมเช็คเอาท์</th></tr></thead><tbody>' + rows + '</tbody>' +
+    (P.length > 1 ? '<tfoot><tr><td><b>รวม Part-time (' + P.length + ' คน)</b></td><td></td><td class="r num"><b>' + hm2(tm) + '</b></td><td></td><td class="r num"><b>' + money(tp) + '</b></td><td></td></tr></tfoot>' : '') + '</table></div>' +
+    '<p class="small muted">วันที่ลืมเช็คเอาท์จะยังไม่ถูกนับชั่วโมง · แก้เวลาออกได้ที่รายวันของคนนั้น (กดที่ชื่อในตารางสรุปด้านล่าง)</p>';
 }
 /** ตารางรายวันแบบไฟล์ Export AllSum เดิม (ใช้ทั้งหน้าเว็บและไฟล์ Excel) */
 function sheetTable(rep, S, today) {
@@ -466,10 +487,10 @@ function sheetTable(rep, S, today) {
   rep.forEach(function (r) {
     var e = r.emp, T = newT();
     r.days.forEach(function (x) {
-      if (x.date > today || x.st === 'pre') return;
+      if (x.date > today || x.st === 'pre' || (r.t.part && !x.rec)) return; // Part-time: แสดงเฉพาะวันที่มาทำงาน
       var sh = x.shift, std = sh ? stdMin(sh) : 0, rec = x.rec, la = x.leave && x.leave.status === 'approved' ? x.leave : null, notes = [];
       var c = [e.code, e.name, dmy(x.date), sh ? sh.start + ' ' + sh.end : '', rec ? rec.in + (rec.out ? ' ' + rec.out : '') : '', ' - ', ' - ', ' - ', ' - ', '-', '-', '-', '-', '-', '-', '-', '-', '-', ''];
-      if (rec && rec.out) { var w = Math.max(0, (la && la.part !== 'full' ? std / 2 : std) - x.late - x.early); T.work += w; c[5] = hmm(w); }
+      if (rec && rec.out) { var w = r.t.part ? Math.max(0, mins(rec.out) - mins(rec.in)) : Math.max(0, (la && la.part !== 'full' ? std / 2 : std) - x.late - x.early); T.work += w; c[5] = hmm(w); }
       if (x.late) { T.late += x.late; c[6] = hmm(x.late); }
       if (x.early) { T.early += x.early; c[7] = hmm(x.early); }
       var miss = 0;
@@ -491,7 +512,7 @@ function sheetTable(rep, S, today) {
     });
     ['work', 'late', 'early', 'miss', 'absent', 'forgot', 'hol', 'off', 'comp'].forEach(function (k) { G[k] += T[k]; });
     LV.forEach(function (k) { G.lv[k] += T.lv[k]; });
-    rows.push({ total: true, cells: totCells(e.code, e.name, T, 'ตรงเวลา ' + (r.t.onTimeRate === null ? '-' : r.t.onTimeRate + '%') + ' · มาทำงาน ' + (r.t.attendRate === null ? '-' : r.t.attendRate + '%')) });
+    rows.push({ total: true, cells: totCells(e.code, e.name, T, r.t.part ? 'Part-time · ' + hmm(T.work).trim() + ' ชม. × ' + money(r.t.rate) + ' = ' + money(Math.round(T.work / 60 * r.t.rate * 100) / 100) + ' บาท' : 'ตรงเวลา ' + (r.t.onTimeRate === null ? '-' : r.t.onTimeRate + '%') + ' · มาทำงาน ' + (r.t.attendRate === null ? '-' : r.t.attendRate + '%')) });
   });
   if (rep.length > 1) rows.push({ total: true, grand: true, cells: totCells('', 'รวมทั้งทีม (' + rep.length + ' คน)', G, '') });
   return { head1: H.head1, head2: H.head2, merges: H.merges, rows: rows };
@@ -566,7 +587,7 @@ function pReport(el, banner) {
       '<div class="card kpi k-bad"><span>ลืมบันทึกออก</span><b>' + tot.noOut + small('ครั้ง') + '</b>' + sub('เช็คอินแล้วไม่เช็คเอาท์') + '</div>' +
       '<div class="card kpi k-leave"><span>ลารวม</span><b>' + A.fmtDays(tot.leave) + small('วัน') + '</b>' + sub('เฉพาะที่อนุมัติแล้ว') + '</div></div>' +
       (st.rView === 'sum'
-        ? '<h3 class="sec-h">สรุปรายบุคคล' + (sel ? '' : ' · รวมทั้งทีม') + ' <small class="muted">' + (sel ? '' : 'กดที่ชื่อเพื่อดูรายวันของคนนั้น') + '</small></h3>' + summaryHtml(rep) +
+        ? partHtml(rep) + '<h3 class="sec-h">สรุปรายบุคคล' + (sel ? '' : ' · รวมทั้งทีม') + ' <small class="muted">' + (sel ? '' : 'กดที่ชื่อเพื่อดูรายวันของคนนั้น') + '</small></h3>' + summaryHtml(rep) +
           '<p class="small muted">ตรงเวลา = วันที่ไม่สาย ÷ วันที่มา · มาทำงาน = วันทำงานที่ไม่ขาด ÷ (วันทำงาน − วันลาที่อนุมัติ)</p>' + detail
         : '<p class="small muted">รูปแบบเดียวกับไฟล์ Export AllSum เดิม · ชม.งาน = เวลางานหักพักเที่ยง 1 ชม. ลบสาย/กลับก่อน · ขาดงาน = สาย + กลับก่อน (หรือทั้งวันเมื่อไม่มา/ลืมบันทึก) · แถวสีเหลือง = ยอดรวมของแต่ละคน</p>' + sheetHtml(tbl));
     var re = function () { st.editDay = null; go('report', true); };
@@ -672,17 +693,23 @@ function empForm(e) {
     '<div class="row">' + f('fc', 'รหัสพนักงาน', e.code, 'required') + f('fn', 'ชื่อ–นามสกุล', e.name, 'required') + '</div>' +
     '<div class="row"><div class="field"><label for="fg">เพศ</label><select id="fg"><option value="">—</option><option value="Male"' + (e.gender === 'Male' ? ' selected' : '') + '>ชาย</option><option value="Female"' + (e.gender === 'Female' ? ' selected' : '') + '>หญิง</option></select></div>' + f('fp', 'ตำแหน่ง', e.position) + '</div>' +
     '<div class="row">' + f('fe', 'อีเมล (ใช้เป็นชื่อผู้ใช้)', e.email, 'type="email" required') + f('fph', 'เบอร์โทร (รหัสผ่านเริ่มต้น)', e.phone, 'type="tel" required') + '</div>' +
-    scheduleEditor(e) +
+    '<div class="field"><span class="lbl">ประเภทพนักงาน</span><div class="seg" id="etype"><button type="button" data-t="" aria-pressed="' + (e.empType !== 'part') + '">พนักงานประจำ</button><button type="button" data-t="part" aria-pressed="' + (e.empType === 'part') + '">Part-time (คิดรายชั่วโมง)</button></div></div>' +
+    '<div id="ptbox"' + (e.empType === 'part' ? '' : ' hidden') + '><div class="row">' + f('frate', 'ค่าจ้างต่อชั่วโมง (บาท)', e.rate || '', 'type="number" min="0" step="0.5" inputmode="decimal"') + '</div><p class="small muted">Part-time ไม่มีเวลางานตายตัว ระบบไม่นับสาย/ขาด · คิดชั่วโมงจากเวลาเข้า–ออกจริงของแต่ละวัน × ค่าจ้างต่อชั่วโมง ดูยอดได้ที่หน้ารายงาน</p></div>' +
+    '<div id="ftbox"' + (e.empType === 'part' ? ' hidden' : '') + '>' + scheduleEditor(e) +
     '<div class="field"><span class="lbl">สิทธิ์ลาต่อปี (วัน) · เว้นว่าง = ใช้ค่าเริ่มต้นของบริษัท</span><div class="row">' +
     f('q1', 'ลากิจ', e.qPersonal, 'type="number" min="0" step="0.5" placeholder="' + INFO.settings.qPersonal + '"') + f('q2', 'ลาป่วย', e.qSick, 'type="number" min="0" step="0.5" placeholder="' + INFO.settings.qSick + '"') +
-    f('q3', 'ลาพักร้อน', e.qVacation, 'type="number" min="0" step="0.5" placeholder="' + INFO.settings.qVacation + '"') + f('q4', 'ลาคลอด', e.qMaternity, 'type="number" min="0" step="1" placeholder="' + INFO.settings.qMaternity + '"') + '</div></div>' +
+    f('q3', 'ลาพักร้อน', e.qVacation, 'type="number" min="0" step="0.5" placeholder="' + INFO.settings.qVacation + '"') + f('q4', 'ลาคลอด', e.qMaternity, 'type="number" min="0" step="1" placeholder="' + INFO.settings.qMaternity + '"') + '</div></div></div>' +
     '<div class="row">' + f('fsd', 'วันเริ่มงาน (เว้นว่างได้ · ก่อนวันนี้ไม่นับขาด)', e.startDate, 'type="date"') + '</div>' +
     f('fnote', 'หมายเหตุ (เห็นเฉพาะแอดมิน)', e.note) +
     '<div id="eerr"></div><button class="btn primary block" type="submit">บันทึก</button></form>', 'wide');
   bindScheduleMode();
+  var tb = document.querySelectorAll('#etype [data-t]');
+  tb.forEach(function (b) { b.onclick = function () { tb.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); var pt = b.dataset.t === 'part'; document.getElementById('ptbox').hidden = !pt; document.getElementById('ftbox').hidden = pt; }; });
   document.getElementById('ef').onsubmit = function (ev) {
     ev.preventDefault(); var g = function (id) { return document.getElementById(id).value; };
-    api('saveEmp', { emp: { id: e.id, code: g('fc'), name: g('fn'), gender: g('fg'), position: g('fp'), phone: g('fph'), email: g('fe'), qPersonal: g('q1'), qSick: g('q2'), qVacation: g('q3'), qMaternity: g('q4'), note: g('fnote'), startDate: g('fsd'), shiftStart: readSchedule().def ? '' : g('fs1'), shiftEnd: readSchedule().def ? '' : g('fs2'), satStart: '', satEnd: '', workdays: readSchedule().workdays, dayTimes: readSchedule().dayTimes } })
+    var pt = document.querySelector('#etype [aria-pressed="true"]').dataset.t === 'part';
+    if (pt && !(+g('frate') > 0)) { err('eerr', 'กรอกค่าจ้างต่อชั่วโมงของ Part-time'); return; }
+    api('saveEmp', { emp: { empType: pt ? 'part' : '', rate: pt ? g('frate') : '', id: e.id, code: g('fc'), name: g('fn'), gender: g('fg'), position: g('fp'), phone: g('fph'), email: g('fe'), qPersonal: g('q1'), qSick: g('q2'), qVacation: g('q3'), qMaternity: g('q4'), note: g('fnote'), startDate: g('fsd'), shiftStart: readSchedule().def ? '' : g('fs1'), shiftEnd: readSchedule().def ? '' : g('fs2'), satStart: '', satEnd: '', workdays: readSchedule().workdays, dayTimes: readSchedule().dayTimes } })
       .then(function () { A.closeModal(); A.toast('บันทึกแล้ว'); go('emps'); }).catch(function (x) { err('eerr', x); });
   };
 }

@@ -328,7 +328,7 @@ function head_(rg) { rg.setFontWeight('bold').setBackground('#8B0000').setFontCo
  * ===================================================================== */
 var TC = (function () {
   var TABLES = {
-    EMP: { name: 'Employees', cols: ['id', 'code', 'name', 'gender', 'email', 'phone', 'position', 'photo', 'active', 'username', 'passHash', 'qPersonal', 'qSick', 'qVacation', 'qMaternity', 'note', 'shiftStart', 'shiftEnd', 'workdays', 'satStart', 'satEnd', 'dayTimes', 'deviceId', 'deviceAt', 'startDate'] },
+    EMP: { name: 'Employees', cols: ['id', 'code', 'name', 'gender', 'email', 'phone', 'position', 'photo', 'active', 'username', 'passHash', 'qPersonal', 'qSick', 'qVacation', 'qMaternity', 'note', 'shiftStart', 'shiftEnd', 'workdays', 'satStart', 'satEnd', 'dayTimes', 'deviceId', 'deviceAt', 'startDate', 'empType', 'rate'] },
     REC: { name: 'Records', cols: ['date', 'empId', 'code', 'name', 'in', 'out', 'lateMin', 'inDist', 'outDist', 'note', 'updatedAt', 'inPhoto', 'outPhoto', 'flag'] },
     LEAVE: { name: 'Leaves', cols: ['id', 'empId', 'code', 'name', 'type', 'start', 'end', 'part', 'days', 'reason', 'status', 'createdAt', 'decidedAt', 'decidedBy', 'adminNote'] },
     ADJ: { name: 'Adjustments', cols: ['id', 'empId', 'code', 'name', 'date', 'in', 'out', 'reason', 'status', 'createdAt', 'decidedAt', 'decidedBy', 'adminNote'] },
@@ -408,7 +408,9 @@ var TC = (function () {
     else s.replace(/[0-6]/g, function (d) { if (out.indexOf(+d) < 0) out.push(+d); return d; });
     return out.length ? out.sort() : null;
   }
-  function daysOf(e, S) { return parseDays(e && e.workdays) || S.workdays; }
+  /** พนักงาน Part-time: ไม่มีวัน/เวลางานตายตัว → ไม่นับสาย/ขาด · คิดชั่วโมงจริง × ค่าจ้างรายชั่วโมง */
+  function isPart(e) { return str(e && e.empType) === 'part'; }
+  function daysOf(e, S) { return isPart(e) ? [] : (parseDays(e && e.workdays) || S.workdays); }
   var TH_DAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
   function daysText(list) {
     var order = [1, 2, 3, 4, 5, 6, 0], idx = list.map(function (d) { return order.indexOf(d); }).sort(function (a, b) { return a - b; });
@@ -417,6 +419,7 @@ var TC = (function () {
     return idx.map(function (i) { return TH_DAY[order[i]]; }).join(' ');
   }
   function scheduleText(e, S) {
+    if (isPart(e)) return 'Part-time · ลงเวลาเข้า–ออกตามวันที่มาทำงาน' + (num(e.rate, 0) > 0 ? ' · ' + num(e.rate, 0) + ' บาท/ชม.' : '');
     var d = daysOf(e, S), sh = shiftOf(e, S);
     var t = daysText(d) + ' ' + sh.start + '–' + sh.end;
     [1, 2, 3, 4, 5, 6, 0].forEach(function (k) {
@@ -448,7 +451,7 @@ var TC = (function () {
   /* ---------- data access ---------- */
   function emps(A) { return A.rows(TABLES.EMP); }
   function isActive(e) { return String(e.active).toUpperCase() !== 'FALSE'; }
-  function pubEmp(e) { return { id: e.id, code: e.code, name: e.name, gender: e.gender, position: e.position, photo: e.photo, email: e.email, phone: e.phone, shiftStart: e.shiftStart || '', shiftEnd: e.shiftEnd || '', workdays: e.workdays || '', satStart: e.satStart || '', satEnd: e.satEnd || '', dayTimes: e.dayTimes || '', startDate: e.startDate || '', device: e.deviceId ? (e.deviceAt || 'ลงทะเบียนแล้ว') : '' }; }
+  function pubEmp(e) { return { id: e.id, code: e.code, name: e.name, gender: e.gender, position: e.position, photo: e.photo, email: e.email, phone: e.phone, shiftStart: e.shiftStart || '', shiftEnd: e.shiftEnd || '', workdays: e.workdays || '', satStart: e.satStart || '', satEnd: e.satEnd || '', dayTimes: e.dayTimes || '', startDate: e.startDate || '', empType: isPart(e) ? 'part' : '', rate: isPart(e) ? num(e.rate, 0) : 0, device: e.deviceId ? (e.deviceAt || 'ลงทะเบียนแล้ว') : '' }; }
   function recObj(r) { return { date: r.date, empId: r.empId, in: r.in, out: r.out, lateMin: num(r.lateMin, 0), inDist: num(r.inDist, null), outDist: num(r.outDist, null), note: r.note || '', inPhoto: r.inPhoto || '', outPhoto: r.outPhoto || '', flag: r.flag || '' }; }
   function leaveObj(l) { return { id: l.id, empId: l.empId, code: l.code, name: l.name, type: l.type, start: l.start, end: l.end, part: l.part || 'full', days: num(l.days, 0), reason: l.reason, status: l.status, createdAt: l.createdAt, decidedAt: l.decidedAt, adminNote: l.adminNote || '' }; }
   function adjObj(a) { return { id: a.id, empId: a.empId, code: a.code, name: a.name, date: a.date, in: a.in, out: a.out, reason: a.reason, status: a.status, createdAt: a.createdAt, decidedAt: a.decidedAt, adminNote: a.adminNote || '' }; }
@@ -600,7 +603,7 @@ var TC = (function () {
       c.A.update(TABLES.REC, r, patch);
       return { kind: 'out', rec: recObj(merge(r, patch)), flag: flag };
     }
-    var rec = merge(stamp(e), { date: date, in: time, out: '', lateMin: String(lateOf(time, shiftOf(e, S, date))), inDist: String(dist), outDist: '', note: '', updatedAt: c.now.iso, inPhoto: pic, outPhoto: '', flag: flag });
+    var rec = merge(stamp(e), { date: date, in: time, out: '', lateMin: String(isPart(e) ? 0 : lateOf(time, shiftOf(e, S, date))), inDist: String(dist), outDist: '', note: '', updatedAt: c.now.iso, inPhoto: pic, outPhoto: '', flag: flag });
     c.A.insert(TABLES.REC, rec);
     return { kind: 'in', rec: recObj(rec), flag: flag };
   }
@@ -764,7 +767,7 @@ var TC = (function () {
       return o;
     });
   }
-  var EMP_FIELDS = ['code', 'name', 'gender', 'email', 'phone', 'position', 'qPersonal', 'qSick', 'qVacation', 'qMaternity', 'note', 'shiftStart', 'shiftEnd', 'workdays', 'satStart', 'satEnd', 'dayTimes', 'startDate'];
+  var EMP_FIELDS = ['code', 'name', 'gender', 'email', 'phone', 'position', 'qPersonal', 'qSick', 'qVacation', 'qMaternity', 'note', 'shiftStart', 'shiftEnd', 'workdays', 'satStart', 'satEnd', 'dayTimes', 'startDate', 'empType', 'rate'];
   /** วันทำงาน/เวลาที่เท่ากับค่ามาตรฐานบริษัท → เก็บเป็นค่าว่าง (ให้ตามค่ามาตรฐาน) */
   function normSched(v, S) {
     if (v.workdays && v.workdays === S.workdays.slice().sort().join(',')) v.workdays = '';
@@ -776,6 +779,8 @@ var TC = (function () {
     EMP_FIELDS.forEach(function (k) { if (src[k] !== undefined) o[k] = str(src[k]); });
     if (o.phone !== undefined) o.phone = digits(o.phone);
     if (o.email !== undefined) { o.email = o.email.toLowerCase(); if (o.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) throw E('อีเมลไม่ถูกต้อง: ' + o.email); }
+    if (o.empType !== undefined) o.empType = o.empType === 'part' ? 'part' : '';
+    if (o.rate !== undefined) { o.rate = o.rate.replace(/[, ]/g, ''); if (o.rate && !(Number(o.rate) >= 0)) throw E('ค่าจ้างต่อชั่วโมงต้องเป็นตัวเลข'); }
     if (o.startDate !== undefined && o.startDate && !isDate(o.startDate)) throw E('วันเริ่มงานต้องอยู่ในรูปแบบ ปปปป-ดด-วว เช่น 2026-10-08');
     if (o.workdays !== undefined) { var wd = parseDays(o.workdays); o.workdays = wd ? wd.join(',') : ''; }
     if (o.dayTimes !== undefined) {
@@ -906,7 +911,7 @@ var TC = (function () {
         if (l.empId !== e.id || (l.status !== 'approved' && l.status !== 'pending')) return;
         range(l.start, l.end).forEach(function (d) { if (d.indexOf(m) === 0 && (!lby[d] || l.status === 'approved')) lby[d] = l; });
       });
-      var wdays = daysOf(e, S), from = S.goLive || '';
+      var wdays = daysOf(e, S), part = isPart(e), from = S.goLive || '';
       if (isDate(e.startDate) && e.startDate > from) from = e.startDate;
       var t = { devFlags: 0, workdays: 0, present: 0, lateDays: 0, lateMin: 0, earlyDays: 0, earlyMin: 0, absent: 0, noOut: 0, minutes: 0, leaveDays: 0, leaveToDate: 0, leave: {} };
       Object.keys(LEAVE_TYPES).forEach(function (k) { t.leave[k] = 0; });
@@ -918,11 +923,11 @@ var TC = (function () {
         if (work && d <= today && !pre) t.workdays++;
         if (r) {
           t.present++;
-          late = la && la.part === 'am' ? 0 : num(r.lateMin, 0);
+          late = part || (la && la.part === 'am') ? 0 : num(r.lateMin, 0);
           if (late > 0) { t.lateDays++; t.lateMin += late; flags.push('late'); }
           if (r.out) {
             t.minutes += Math.max(0, toMin(r.out) - toMin(r.in));
-            early = la && la.part === 'pm' ? 0 : Math.max(0, toMin(sh.end) - toMin(r.out));
+            early = part || (la && la.part === 'pm') ? 0 : Math.max(0, toMin(sh.end) - toMin(r.out));
             if (early > 0) { t.earlyDays++; t.earlyMin += early; flags.push('early'); }
           } else if (d < today) { t.noOut++; flags.push('noOut'); }
           if (r.flag) { t.devFlags++; flags.push('device'); }
@@ -936,6 +941,7 @@ var TC = (function () {
         return { date: d, dow: dow(d), st: st, work: work, rec: r, leave: l, holiday: hm[d] || '', late: late, early: early, shift: work || r ? { start: sh.start, end: sh.end } : null, flags: flags };
       });
       t.hours = Math.round(t.minutes / 6) / 10;
+      t.part = part; t.rate = part ? num(e.rate, 0) : 0; t.pay = part ? Math.round(t.minutes / 60 * t.rate * 100) / 100 : 0;
       var due = t.workdays - t.leaveToDate;
       t.attendRate = due > 0 ? Math.round(Math.min(1, (due - t.absent) / due) * 100) : null;
       t.onTimeRate = t.present ? Math.round((t.present - t.lateDays) / t.present * 100) : null;
