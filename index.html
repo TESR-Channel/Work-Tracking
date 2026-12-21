@@ -29,7 +29,7 @@
 <script src="assets/config.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/mock.js"></script>
-<script src="assets/app.js?v=20261221a"></script>
+<script src="assets/app.js?v=20261221b"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 (function () {
@@ -120,7 +120,7 @@ function vHome(el) {
   el.innerHTML = '<section class="hero"><div class="who"><span class="avatar lg" style="width:58px;height:58px;font-size:20px">' + (e.photo ? '<img src="' + esc(e.photo) + '" alt="" referrerpolicy="no-referrer">' : esc(e.name.slice(0, 1))) + '</span>' +
     '<div style="min-width:0"><h2>' + esc(e.name) + '</h2><div class="role">' + esc(e.position || '') + ' · ' + esc(e.code) + '</div></div></div>' +
     '<div><div class="clock num" id="clock">' + A.hm(now) + '</div><div class="clock-date">' + A.thDate(ME.today, 'long') + '</div></div>' +
-    '<div class="shift">' + (ME.emp && ME.emp.empType === 'part' ? 'Part-time · สแกนเข้าเมื่อเริ่มงาน และสแกนออกเมื่อเลิกงาน' : (ME.workToday ? 'วันนี้เข้างาน ' + esc(ME.shiftToday.start) + '–' + esc(ME.shiftToday.end) : 'วันนี้เป็นวันหยุดของคุณ') + ' · ' + esc(ME.schedule) + '</div></section>' +
+    '<div class="shift">' + (ME.emp && ME.emp.empType === 'part' ? 'Part-time · สแกนเข้าเมื่อเริ่มงาน และสแกนออกเมื่อเลิกงาน' : (ME.workToday ? 'วันนี้เข้างาน ' + esc(ME.shiftToday.start) + '–' + esc(ME.shiftToday.end) : 'วันนี้เป็นวันหยุดของคุณ') + ' · ' + esc(ME.schedule)) + '</div></section>' +
     '<div id="todaynote"></div>' +
     '<div class="punch"><div class="card cell"><div class="lbl">เข้างาน</div><div class="t num">' + (r && r.in || '--:--') + '</div>' +
     (r ? (r.lateMin ? A.pill('late', 'สาย ' + A.fmtLate(r.lateMin)) : A.pill('ok', 'ตรงเวลา')) : A.pill('idle', 'ยังไม่เช็คอิน')) + '</div>' +
