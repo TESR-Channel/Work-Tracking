@@ -543,8 +543,17 @@ var TC = (function () {
 
   /* =================== employee actions =================== */
   function myEmp(c) { return c.sess.emp; }
+  /** กะข้ามคืน: เข้างานตั้งแต่ 17:00 แล้วยังไม่ออก → ก่อนเที่ยงของวันถัดไป การสแกนจะเป็น "ออกงาน" ของกะนั้น */
+  var NIGHT_IN = '17:00', NIGHT_OUT_BY = '12:00';
+  function openNight(c, empId) {
+    if (c.now.time >= NIGHT_OUT_BY) return null;
+    var y = addDays(c.now.date, -1);
+    return c.A.rows(TABLES.REC).filter(function (x) { return x.empId === empId && x.date === y && x.in && !x.out && str(x.in) >= NIGHT_IN; })[0] || null;
+  }
+  /** นาทีทำงานจริง (รองรับออกงานหลังเที่ยงคืน) */
+  function spanMin(a, b) { var d = toMin(b) - toMin(a); return d < 0 ? d + 1440 : d; }
   function todayRec(c, empId) {
-    var r = c.A.rows(TABLES.REC).filter(function (x) { return x.empId === empId && x.date === c.now.date; })[0];
+    var r = c.A.rows(TABLES.REC).filter(function (x) { return x.empId === empId && x.date === c.now.date; })[0] || openNight(c, empId);
     return r ? recObj(r) : null;
   }
   function me(c) {
@@ -589,6 +598,7 @@ var TC = (function () {
     var dist = Math.round(haversine(lat, lng, S.lat, S.lng));
     if (dist > S.radius) throw E('อยู่ห่างออฟฟิศ ' + fmtDist(dist) + ' เกินรัศมีที่อนุญาต ' + fmtDist(S.radius));
     var r = c.A.rows(TABLES.REC).filter(function (x) { return x.empId === e.id && x.date === date; })[0];
+    if (!r) { r = openNight(c, e.id); if (r) date = r.date; } // ออกงานของกะกลางคืนเมื่อวาน
     if (r && r.out) throw E('วันนี้ลงเวลาเข้า–ออกครบแล้ว');
     var kind = r ? 'out' : 'in', sm = str(c.p.selfie).match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
     if (S.selfie && !sm) throw E('กรุณาถ่ายเซลฟี่ยืนยันตัวตนก่อนลงเวลา', 'SELFIE');
@@ -926,8 +936,8 @@ var TC = (function () {
           late = part || (la && la.part === 'am') ? 0 : num(r.lateMin, 0);
           if (late > 0) { t.lateDays++; t.lateMin += late; flags.push('late'); }
           if (r.out) {
-            t.minutes += Math.max(0, toMin(r.out) - toMin(r.in));
-            early = part || (la && la.part === 'pm') ? 0 : Math.max(0, toMin(sh.end) - toMin(r.out));
+            t.minutes += spanMin(r.in, r.out);
+            early = part || (la && la.part === 'pm') || toMin(r.out) < toMin(r.in) ? 0 : Math.max(0, toMin(sh.end) - toMin(r.out));
             if (early > 0) { t.earlyDays++; t.earlyMin += early; flags.push('early'); }
           } else if (d < today) { t.noOut++; flags.push('noOut'); }
           if (r.flag) { t.devFlags++; flags.push('device'); }

@@ -46,7 +46,7 @@
 <script src="assets/config.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/mock.js"></script>
-<script src="assets/app.js?v=20261221c"></script>
+<script src="assets/app.js?v=20261222a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 (function () {
@@ -406,6 +406,7 @@ function summaryHtml(rep) {
 }
 /* ================= รายงาน: เลือกช่วงวันที่ + พนักงาน · ดูออนไลน์ได้ทันที (แบบตาราง Export AllSum) ================= */
 var TH_DOW = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+function spanM(a, b) { var d = mins(b) - mins(a); return d < 0 ? d + 1440 : d; } // ออกหลังเที่ยงคืน (กะกลางคืน)
 function mins(s) { var p = String(s || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
 function stdMin(sh) { var span = mins(sh.end) - mins(sh.start); return Math.max(0, span >= 360 ? span - 60 : span); }
 function hmm(m) { m = Math.round(m || 0); return m > 0 ? Math.floor(m / 60) + ':' + A.pad(m % 60) : ' - '; }
@@ -431,7 +432,7 @@ function rangeT(days, today) {
       t.present++;
       if (x.late > 0) { t.lateDays++; t.lateMin += x.late; }
       if (x.early > 0) { t.earlyDays++; t.earlyMin += x.early; }
-      if (r.out) t.minutes += Math.max(0, mins(r.out) - mins(r.in));
+      if (r.out) t.minutes += spanM(r.in, r.out);
       if ((x.flags || []).indexOf('noOut') >= 0) t.noOut++;
       if (r.flag) t.devFlags++;
     } else if (x.st === 'absent') t.absent += la ? 0.5 : 1;
@@ -489,8 +490,8 @@ function sheetTable(rep, S, today) {
     r.days.forEach(function (x) {
       if (x.date > today || x.st === 'pre' || (r.t.part && !x.rec)) return; // Part-time: แสดงเฉพาะวันที่มาทำงาน
       var sh = x.shift, std = sh ? stdMin(sh) : 0, rec = x.rec, la = x.leave && x.leave.status === 'approved' ? x.leave : null, notes = [];
-      var c = [e.code, e.name, dmy(x.date), sh ? sh.start + ' ' + sh.end : '', rec ? rec.in + (rec.out ? ' ' + rec.out : '') : '', ' - ', ' - ', ' - ', ' - ', '-', '-', '-', '-', '-', '-', '-', '-', '-', ''];
-      if (rec && rec.out) { var w = r.t.part ? Math.max(0, mins(rec.out) - mins(rec.in)) : Math.max(0, (la && la.part !== 'full' ? std / 2 : std) - x.late - x.early); T.work += w; c[5] = hmm(w); }
+      var c = [e.code, e.name, dmy(x.date), sh ? sh.start + ' ' + sh.end : '', rec ? rec.in + (rec.out ? ' ' + rec.out + (mins(rec.out) < mins(rec.in) ? ' (+1)' : '') : '') : '', ' - ', ' - ', ' - ', ' - ', '-', '-', '-', '-', '-', '-', '-', '-', '-', ''];
+      if (rec && rec.out) { var w = r.t.part ? spanM(rec.in, rec.out) : Math.max(0, (la && la.part !== 'full' ? std / 2 : std) - x.late - x.early); T.work += w; c[5] = hmm(w); }
       if (x.late) { T.late += x.late; c[6] = hmm(x.late); }
       if (x.early) { T.early += x.early; c[7] = hmm(x.early); }
       var miss = 0;
